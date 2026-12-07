@@ -50,6 +50,12 @@ async def require_super_admin(user: Annotated[UserOut, Depends(get_current_user)
     return user
 
 
+async def require_staff(user: Annotated[UserOut, Depends(get_current_user)]) -> UserOut:
+    if user.role == "ATTENDEE":
+        raise Forbidden("Organizer or admin access required")
+    return user
+
+
 def require_demo_tools(settings: Annotated[Settings, Depends(get_app_settings)]) -> None:
     if not settings.enable_demo_tools:
         raise NotFound("Not found")
@@ -60,4 +66,5 @@ AppSettings = Annotated[Settings, Depends(get_app_settings)]
 CurrentUser = Annotated[UserOut, Depends(get_current_user)]
 OptionalUser = Annotated[UserOut | None, Depends(get_optional_user)]
 SuperAdmin = Annotated[UserOut, Depends(require_super_admin)]
+StaffUser = Annotated[UserOut, Depends(require_staff)]
 IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=128)]

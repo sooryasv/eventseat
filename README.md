@@ -101,9 +101,9 @@ cd ../frontend
 npx tsc --noEmit && npm run lint && npm run build
 ```
 
-The 76 backend tests (suites T0–T12) run against a real Alembic-migrated PostgreSQL, never SQLite or mocks. They cover the 20-way race, deadlock freedom, idempotency, hoarding cap, expiry, cancel and re-book, RBAC, database-level constraint guards, the sweeper, event cancellation, the simulator and read endpoints.
+The 80 backend tests (suites T0–T12) run against a real Alembic-migrated PostgreSQL, never SQLite or mocks. They cover the 20-way race, deadlock freedom, idempotency, hoarding cap, expiry, cancel and re-book, RBAC, database-level constraint guards, the sweeper, event cancellation, the simulator and read endpoints.
 
-Measured locally on PostgreSQL 16 (not a load benchmark): all 76 tests pass in ~12–24 s, and the simulator's 20-way race returns `201 ×1, 409 ×19, double bookings 0`. See the [local verification guide](docs/LOCAL_VERIFICATION.md) for a manual walkthrough to reproduce every guarantee yourself.
+Measured locally on PostgreSQL 16 (not a load benchmark): all 80 tests pass in ~12–24 s, and the simulator's 20-way race returns `201 ×1, 409 ×19, double bookings 0`. See the [local verification guide](docs/LOCAL_VERIFICATION.md) for a manual walkthrough to reproduce every guarantee yourself.
 
 ## API (all under `/api/v1`)
 
@@ -113,6 +113,7 @@ Measured locally on PostgreSQL 16 (not a load benchmark): all 76 tests pass in ~
 | POST | `/auth/demo-login` | Demo personas; `404` when `ENABLE_DEMO_TOOLS=false` |
 | GET | `/auth/me` | Current user |
 | GET | `/events` | Search, category filter, pagination, live availability |
+| GET | `/events/mine` | Staff console list (includes past events; organizer's own or all for admin) |
 | POST | `/events` | Verified organizer or admin |
 | GET | `/events/{id}/seats` | Seat map with `AVAILABLE / HELD / BOOKED / MINE` |
 | GET | `/events/{id}/analytics` | Organizer of the event or admin |
@@ -136,4 +137,4 @@ Dockerfile · docker-compose.yml · .github/workflows/ci.yml
 
 ## Verification status
 
-Verified end-to-end: lint, strict typing, all 76 tests on Python 3.12 + PostgreSQL 16, frontend type-check/lint/build, multi-stage Docker build (`node:20-slim` + `python:3.12-slim`), green GitHub Actions CI (`backend`, `frontend`, `docker`), and live HTTPS deployment at [https://eventseat.sooryasv.me](https://eventseat.sooryasv.me) (Heroku Container Registry + pooled Neon PostgreSQL 16 with `USE_NULL_POOL=true` and `SWEEPER_INTERVAL_SECONDS=3600`), verified on desktop and mobile browsers.
+Verified end-to-end: lint, strict typing, all 80 tests on Python 3.12 + PostgreSQL 16, frontend type-check/lint/build, multi-stage Docker build (`node:20-slim` + `python:3.12-slim`), green GitHub Actions CI (`backend`, `frontend`, `docker`), and live HTTPS deployment at [https://eventseat.sooryasv.me](https://eventseat.sooryasv.me) (Heroku Container Registry + pooled Neon PostgreSQL 16 with `USE_NULL_POOL=true` and `SWEEPER_INTERVAL_SECONDS=3600`), verified on desktop and mobile browsers.

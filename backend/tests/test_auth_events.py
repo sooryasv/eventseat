@@ -455,3 +455,60 @@ async def test_analytics_numbers_and_organizer_only_access(
     assert [e["seat_labels"] for e in body["roster"]] == [["A1"]]
     assert rivals.status_code == attendees.status_code == 403
     assert missing.status_code == 404
+
+
+async def test_catalog_out_of_range_page_still_reports_real_total(
+    client: httpx.AsyncClient,
+    create_user: Callable[..., Awaitable[Actor]],
+    create_event: Callable[..., Awaitable[EventFx]],
+) -> None:
+    organizer = await create_user("ORGANIZER", verified=True)
+    await create_event(organizer.id, title="Event One")
+    await create_event(organizer.id, title="Event Two")
+
+    page_99 = (await client.get(f"{API}/events", params={"page": 99, "page_size": 12})).json()
+
+    assert page_99["items"] == []
+    assert page_99["total"] == 2
+
+
+async def test_my_events_includes_past_events_and_enforces_staff_rbac(
+    client: httpx.AsyncClient,
+    create_user: Callable[..., Awaitable[Actor]],
+    create_event: Callable[..., Awaitable[EventFx]],
+) -> None:
+    org_a = await create_user("ORGANIZER", verified=True)
+    org_b = await create_user("ORGANIZER", verified=True)
+    admin = await create_user("SUPER_ADMIN")
+    attendee = await create_user("ATTENDEE")
+    await create_event(
+        org_a.id,
+        title="Past Summit",
+        starts_in=timedelta(days=-1),
+        closes_in=timedelta(days=-2),
+    )
+    await create_event(org_b.id, title="Rival Event")
+
+    as_attendee = await client.get(f"{API}/events/mine", headers=attendee.headers)
+    as_org_a = await client.get(f"{API}/events/mine", headers=org_a.headers)
+    as_admin = await client.get(f"{API}/events/mine", headers=admin.headers)
+
+    assert as_attendee.status_code == 403
+    assert [e["title"] for e in as_org_a.json()] == ["Past Summit"]
+    assert {e["title"] for e in as_admin.json()} == {"Past Summit", "Rival Event"}
+
+
+async def test_logout_clears_cookie_even_without_a_valid_session(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.post(f"{API}/auth/logout")
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+
+
+async def test_wrong_http_method_returns_405_method_not_allowed(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.get(f"{API}/auth/login")
+    assert response.status_code == 405
+    assert response.json()["error"]["code"] == "METHOD_NOT_ALLOWED"

@@ -28,7 +28,7 @@ from app.errors import (
 from app.models import Booking, BookingSeat, Event
 from app.schemas import BookingCancelOut, ConfirmRequest, ConfirmResponse
 from app.services.booking_hold_service import acquire_hoard_lock, lock_event, lock_seats
-from app.services.expiry import expire_stale_holds
+from app.services.expiry import expire_stale_holds, mark_expired
 from app.services.idempotency import (
     IdempotencyScope,
     IdempotentResult,
@@ -145,6 +145,10 @@ async def confirm_booking(
         try:
             async with session.begin_nested():
                 confirmed = await _decide_confirm(session, event, booking, payload.simulate_outcome)
+        except BookingHoldExpired as exc:
+            if booking.status == "HELD":
+                await mark_expired(session, [booking.id])
+            return await store_error(session, scope, exc, request_id)
         except AppError as exc:
             if not is_persistable(exc.status_code):
                 raise

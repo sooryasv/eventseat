@@ -5,10 +5,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.routing import Match
 
 from app.api import admin, auth, bookings, events
 from app.api.deps import DbSession
@@ -51,8 +53,10 @@ def _mount_frontend(app: FastAPI) -> None:
     app.mount("/assets", StaticFiles(directory=STATIC_DIR / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False, response_model=None)
-    async def spa(path: str) -> FileResponse:
-        if path.startswith(("api/", "healthz")):
+    async def spa(path: str, request: Request) -> FileResponse:
+        if path == "api" or path.startswith(("api/", "healthz")):
+            if any(route.matches(request.scope)[0] == Match.PARTIAL for route in app.routes):
+                raise StarletteHTTPException(status_code=405, detail="Method Not Allowed")
             raise NotFound("Resource not found")
         candidate = (STATIC_DIR / path).resolve()
         if path and candidate.is_file() and candidate.is_relative_to(STATIC_DIR.resolve()):

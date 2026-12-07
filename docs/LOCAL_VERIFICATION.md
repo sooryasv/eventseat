@@ -12,7 +12,7 @@ TEST_DATABASE_URL=postgresql://eventseat:eventseat@localhost:5433/eventseat_test
 cd ../frontend && npx tsc --noEmit && npm run lint && npm run build
 ```
 
-Expected: all checks pass and `76 passed`.
+Expected: all checks pass and `80 passed`.
 
 ## 2. The race, in the UI
 

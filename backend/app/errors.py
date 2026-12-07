@@ -187,10 +187,19 @@ async def _handle_validation_error(request: Request, exc: Exception) -> JSONResp
 
 async def _handle_http_error(request: Request, exc: Exception) -> JSONResponse:
     status = exc.status_code if isinstance(exc, StarletteHTTPException) else 500
-    codes = {401: "UNAUTHENTICATED", 403: "FORBIDDEN"}
-    return _envelope(
-        status, codes.get(status, "NOT_FOUND"), "Resource not found", _request_id(request)
+    codes = {
+        401: "UNAUTHENTICATED",
+        403: "FORBIDDEN",
+        404: "NOT_FOUND",
+        405: "METHOD_NOT_ALLOWED",
+    }
+    default_msg = "Resource not found" if status == 404 else "Request failed"
+    detail = (
+        exc.detail
+        if isinstance(exc, StarletteHTTPException) and isinstance(exc.detail, str)
+        else default_msg
     )
+    return _envelope(status, codes.get(status, "HTTP_ERROR"), detail, _request_id(request))
 
 
 async def _handle_integrity_error(request: Request, exc: Exception) -> JSONResponse:

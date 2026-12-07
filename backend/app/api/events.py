@@ -5,7 +5,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from app.api.deps import AppSettings, CurrentUser, DbSession, OptionalUser, require_demo_tools
+from app.api.deps import (
+    AppSettings,
+    CurrentUser,
+    DbSession,
+    OptionalUser,
+    StaffUser,
+    require_demo_tools,
+)
 from app.schemas import (
     AnalyticsOut,
     Category,
@@ -13,6 +20,7 @@ from app.schemas import (
     EventCreate,
     EventListOut,
     EventOut,
+    EventSummary,
     SeatMapOut,
     SimulateRequest,
     SimulationResult,
@@ -36,6 +44,12 @@ async def list_events(
 @router.post("", status_code=201, response_model=EventOut)
 async def create_event(payload: EventCreate, user: CurrentUser, db: DbSession) -> EventOut:
     return await event_service.create_event(db, user, payload)
+
+
+@router.get("/mine", response_model=list[EventSummary])
+async def my_events(user: StaffUser, db: DbSession) -> list[EventSummary]:
+    organizer_id = None if user.role == "SUPER_ADMIN" else user.id
+    return await queries.managed_events(db, organizer_id=organizer_id)
 
 
 @router.get("/{event_id}/seats", response_model=SeatMapOut)

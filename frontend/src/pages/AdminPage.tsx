@@ -18,7 +18,13 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/sonner";
 import { api } from "@/lib/api";
-import { formatDateTime, useAnalytics, useEvents, useOrganizers } from "@/lib/hooks";
+import {
+  formatDateTime,
+  queryKeys,
+  useAnalytics,
+  useMyEvents,
+  useOrganizers,
+} from "@/lib/hooks";
 import { CATEGORIES, type Category, type EventCreate, type User } from "@/lib/types";
 
 /** `datetime-local` value (no zone) for a moment `hours` from now, in the browser's zone. */
@@ -44,6 +50,7 @@ function CreateEventForm() {
     onSuccess: (event) => {
       toast.success(`Created "${event.title}"`);
       void queryClient.invalidateQueries({ queryKey: ["events"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myEvents });
     },
   });
 
@@ -114,28 +121,29 @@ function CreateEventForm() {
   );
 }
 
-function MyEvents({ user }: { user: User }) {
+function MyEvents() {
   const queryClient = useQueryClient();
-  const events = useEvents({ page_size: 50 });
+  const events = useMyEvents();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const analytics = useAnalytics(selectedId);
-  const managed = (events.data?.items ?? []).filter(
-    (event) => user.role === "SUPER_ADMIN" || event.organizer_id === user.id,
-  );
+  const managed = events.data ?? [];
 
   const cancel = useMutation({
     mutationFn: (eventId: string) => api.cancelEvent(eventId),
     onSuccess: () => {
       toast.success("Event cancelled; holds and bookings released");
       void queryClient.invalidateQueries({ queryKey: ["events"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myEvents });
       void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+      void queryClient.invalidateQueries({ queryKey: ["seat-map"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings });
     },
     onError: (error: Error) => toast.error(error.message),
   });
 
   if (events.isLoading) return <Loading label="Loading events…" />;
   if (events.error) return <ErrorNote error={events.error} />;
-  if (managed.length === 0) return <Empty>You have no upcoming events yet.</Empty>;
+  if (managed.length === 0) return <Empty>You have no events yet.</Empty>;
 
   const stats = analytics.data;
   return (
@@ -306,7 +314,7 @@ export function AdminPage({ user }: { user: User }) {
             {isAdmin && <TabsTrigger value="organizers">Organizers</TabsTrigger>}
           </TabsList>
           <TabsContent value="events">
-            <MyEvents user={user} />
+            <MyEvents />
           </TabsContent>
           {canCreate && (
             <TabsContent value="create">

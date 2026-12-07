@@ -186,11 +186,11 @@ Single `asyncio` task started in `lifespan`, cancelled and awaited on shutdown. 
 ### 7.7 Concurrency simulator (`POST /events/{id}/simulate-concurrency`)
 Requires auth + `ENABLE_DEMO_TOOLS=true` (else `404`). Takes `{seat_id}`. Single-flight `asyncio.Lock` ⇒ `429 DEMO_BUSY`. Opens 20 independent sessions, one per seeded `race-demo-NN@eventseat.demo` account, and runs `hold_seats()` concurrently via `asyncio.gather`. Response: counts per status code, `double_bookings`, `active_seat_rows`, `duration_ms`, `released_holds`. **In a `finally`, the winning demo hold is cancelled/expired so the seat returns to `AVAILABLE`** and demo accounts never accumulate holds. The lock is per-process; documented as a single-instance limitation (ADR-002).
 
-## 8. API Contract (18 endpoints)
+## 8. API Contract (19 endpoints)
 
 **Error envelope (all 4xx/5xx):** `{"error": {"code": "SEAT_UNAVAILABLE", "message": "...", "request_id": "req_8f9a2c1d"}}`. `request_id` also in `X-Request-ID`. Unhandled exceptions ⇒ `500 INTERNAL_ERROR`, logged with traceback, no internals leaked.
 
-**Error codes:** `401 UNAUTHENTICATED` · `403 FORBIDDEN, ORGANIZER_NOT_VERIFIED, CSRF_ORIGIN_REJECTED` · `404 NOT_FOUND, EVENT_NOT_FOUND, SEAT_NOT_FOUND, BOOKING_NOT_FOUND` · `409 SEAT_UNAVAILABLE, USER_LIMIT_EXCEEDED, IDEMPOTENCY_MISMATCH, BOOKING_CLOSED, EVENT_NOT_PUBLISHED, BOOKING_ALREADY_CONFIRMED, BOOKING_CANCELLED, BOOKING_ALREADY_EXPIRED, EVENT_ALREADY_STARTED, EMAIL_ALREADY_REGISTERED` · `402 PAYMENT_SIMULATION_FAILED` · `410 BOOKING_HOLD_EXPIRED` · `422 VALIDATION_ERROR` · `429 DEMO_BUSY` · `500 INTERNAL_ERROR`.
+**Error codes:** `401 UNAUTHENTICATED` · `403 FORBIDDEN, ORGANIZER_NOT_VERIFIED, CSRF_ORIGIN_REJECTED` · `404 NOT_FOUND, EVENT_NOT_FOUND, SEAT_NOT_FOUND, BOOKING_NOT_FOUND` · `405 METHOD_NOT_ALLOWED` · `409 SEAT_UNAVAILABLE, USER_LIMIT_EXCEEDED, IDEMPOTENCY_MISMATCH, BOOKING_CLOSED, EVENT_NOT_PUBLISHED, BOOKING_ALREADY_CONFIRMED, BOOKING_CANCELLED, BOOKING_ALREADY_EXPIRED, EVENT_ALREADY_STARTED, EMAIL_ALREADY_REGISTERED` · `402 PAYMENT_SIMULATION_FAILED` · `410 BOOKING_HOLD_EXPIRED` · `422 VALIDATION_ERROR` · `429 DEMO_BUSY` · `500 INTERNAL_ERROR`.
 
 | Method | Path | Auth | Notes |
 |---|---|---|---|
@@ -198,9 +198,10 @@ Requires auth + `ENABLE_DEMO_TOOLS=true` (else `404`). Takes `{seat_id}`. Single
 | POST | `/api/v1/auth/register` | Public | `role ∈ {ATTENDEE, ORGANIZER}`, password 8–128, lowercase email, sets cookie |
 | POST | `/api/v1/auth/login` | Public | argon2 verify off-loop; dummy-hash on unknown email |
 | POST | `/api/v1/auth/demo-login` | Public | `ENABLE_DEMO_TOOLS=true`, else `404` |
-| POST | `/api/v1/auth/logout` | Auth | Clears cookie |
+| POST | `/api/v1/auth/logout` | Public | Clears cookie (works even if session cookie is missing or expired) |
 | GET | `/api/v1/auth/me` | Auth | Profile + role |
-| GET | `/api/v1/events` | Public | `q`, `category`, `page=1`, `page_size=12` (max 50); live counts; one query (window `count(*)`) |
+| GET | `/api/v1/events` | Public | `q`, `category`, `page=1`, `page_size=12` (max 50); exact `total` count + paginated live availability |
+| GET | `/api/v1/events/mine` | ORGANIZER / SUPER_ADMIN | Staff console list (includes past events; organizer's own or all for admin) |
 | POST | `/api/v1/events` | Verified ORGANIZER / SUPER_ADMIN | Event + `rows × cols` seats (≤ `10×12`) atomically; row labels `A…J`, seat labels `A1…` |
 | GET | `/api/v1/events/{id}/seats` | Public (optional auth) | One query ⇒ `AVAILABLE / HELD / BOOKED / MINE` (`MINE` = my live hold or confirmed seat) |
 | GET | `/api/v1/events/{id}/analytics` | Event ORGANIZER / SUPER_ADMIN | `available, held, confirmed, utilization_pct` (1 dp) + confirmed roster |

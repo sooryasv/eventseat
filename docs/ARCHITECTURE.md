@@ -19,7 +19,7 @@ Browser ── same origin ──▶ FastAPI ──▶ PostgreSQL 16
 | `services/booking_lifecycle_service.py` | Confirm and cancel. Unlocked read, then 404, then 403, then locks, then re-validation. |
 | `services/idempotency.py` | Prune, replay, mismatch and result storage under the L1 advisory lock. |
 | `services/expiry.py` | Lazy expiry, `expire_stale_holds`, `run_sweeper_once`, `sweeper_loop`. |
-| `services/queries.py` | Catalog, seat map, analytics, my bookings, and the single live-occupancy predicate. |
+| `services/queries.py` | Catalog, staff managed events, seat map, analytics, my bookings, and the single live-occupancy predicate. |
 | `services/concurrency_demo.py` | The 20-way race simulator. |
 | `db.py` | URL normalisation, engine and pool setup, `sql_now()`, advisory-lock key derivation. |
 | `errors.py` | Typed errors, one JSON envelope, integrity-error mapping. |
@@ -49,7 +49,7 @@ Advisory keys are the first 8 bytes of a domain-prefixed SHA-256, read as a sign
 
 **Hold.** Validate input, then take L1 (prune/replay/mismatch), L2 (per-user serialisation), L3 `FOR SHARE`, L4 requested seats in id order, and L5 conflicting active bookings in id order. In the outer transaction, lazily expire stale holds (`expire_stale_holds`). Inside a savepoint (`begin_nested`), validate event status, cutoff, seat ownership, seat availability, and caps (<= 1 active hold, <= 4 active seats per user/event), insert `bookings` + `booking_seats`, and store the idempotent result (or roll back the savepoint and store deterministic `409` errors).
 
-**Confirm.** Read the booking without locks, return 404 if missing and 403 if it belongs to someone else, then take L1, L2, L3 `FOR SHARE`, L4, and L5 and re-validate ownership. If the event is published and the hold has already lapsed, mark it EXPIRED in the outer transaction, persist `410` for that key, and commit. Otherwise open a savepoint, run the `UPDATE` re-checking `held_until > sql_now()`, and store `200` (or roll back the savepoint and store `402`/`409`/`410`).
+**Confirm.** Read the booking without locks, return 404 if missing and 403 if it belongs to someone else, then take L1, L2, L3 `FOR SHARE`, L4, and L5 and re-validate ownership. If the event is published and the hold has already lapsed, mark it EXPIRED in the outer transaction, persist `410` for that key, and commit. Otherwise open a savepoint, run the `UPDATE` re-checking `held_until > sql_now()`, and store `200` (if the `UPDATE` hits a boundary lapse, roll back the savepoint, mark EXPIRED in the outer transaction, and persist `410`; other deterministic `402`/`409` refusals roll back only the savepoint and persist the error).
 
 **Expiry.** Reads treat an expired HELD booking as free immediately via `queries.seat_occupied_predicate()`. The sweeper converts lapsed holds to EXPIRED in batches of 100 and prunes old idempotency rows (up to 500, also `SKIP LOCKED`).
 

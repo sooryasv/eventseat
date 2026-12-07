@@ -48,9 +48,7 @@ def _like_pattern(text: str) -> str:
     return f"%{escaped}%"
 
 
-async def catalog(
-    session: AsyncSession, *, q: str | None, category: str | None, page: int, page_size: int
-) -> EventListOut:
+def _seat_count_subqueries() -> tuple[ColumnElement[int], ColumnElement[int]]:
     total_seats = (
         select(func.count())
         .select_from(Seat)
@@ -66,32 +64,53 @@ async def catalog(
         .correlate(Event)
         .scalar_subquery()
     )
-    stmt = select(
-        Event,
-        total_seats.label("total_seats"),
-        occupied.label("occupied"),
-        func.count().over().label("total_rows"),
-    ).where(Event.starts_at > sql_now())
+    return total_seats, occupied
+
+
+def _to_event_summary(event: Event, total_seats: int, occupied: int) -> EventSummary:
+    return EventSummary(
+        **EventOut.model_validate(event).model_dump(),
+        total_seats=total_seats,
+        available_seats=0 if event.status == "CANCELLED" else total_seats - occupied,
+    )
+
+
+async def catalog(
+    session: AsyncSession, *, q: str | None, category: str | None, page: int, page_size: int
+) -> EventListOut:
+    conditions: list[ColumnElement[bool]] = [Event.starts_at > sql_now()]
     if q:
         pattern = _like_pattern(q)
-        stmt = stmt.where(or_(Event.title.ilike(pattern, "\\"), Event.venue.ilike(pattern, "\\")))
+        conditions.append(or_(Event.title.ilike(pattern, "\\"), Event.venue.ilike(pattern, "\\")))
     if category:
-        stmt = stmt.where(Event.category == category)
-    stmt = stmt.order_by(Event.starts_at, Event.id).limit(page_size).offset((page - 1) * page_size)
+        conditions.append(Event.category == category)
 
+    total = (
+        await session.execute(select(func.count()).select_from(Event).where(*conditions))
+    ).scalar_one()
+
+    total_seats, occupied = _seat_count_subqueries()
+    stmt = (
+        select(Event, total_seats.label("total_seats"), occupied.label("occupied"))
+        .where(*conditions)
+        .order_by(Event.starts_at, Event.id)
+        .limit(page_size)
+        .offset((page - 1) * page_size)
+    )
     rows = (await session.execute(stmt)).all()
-    items = [
-        EventSummary(
-            **EventOut.model_validate(row.Event).model_dump(),
-            total_seats=row.total_seats,
-            available_seats=0
-            if row.Event.status == "CANCELLED"
-            else row.total_seats - row.occupied,
-        )
-        for row in rows
-    ]
-    total = rows[0].total_rows if rows else 0
+    items = [_to_event_summary(row.Event, row.total_seats, row.occupied) for row in rows]
     return EventListOut(items=items, page=page, page_size=page_size, total=total)
+
+
+async def managed_events(session: AsyncSession, *, organizer_id: UUID | None) -> list[EventSummary]:
+    """Events for the staff console (includes past events; scoped to organizer unless admin)."""
+    total_seats, occupied = _seat_count_subqueries()
+    stmt = select(Event, total_seats.label("total_seats"), occupied.label("occupied"))
+    if organizer_id is not None:
+        stmt = stmt.where(Event.organizer_id == organizer_id)
+    stmt = stmt.order_by(Event.starts_at.desc(), Event.id)
+    rows = (await session.execute(stmt)).all()
+    return [_to_event_summary(row.Event, row.total_seats, row.occupied) for row in rows]
 
 
 async def seat_map(session: AsyncSession, event_id: UUID, viewer_id: UUID | None) -> SeatMapOut:

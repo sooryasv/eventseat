@@ -38,7 +38,7 @@ async def demo_login(
 
 
 @router.post("/logout", response_model=OkOut)
-async def logout(response: Response, _user: CurrentUser, settings: AppSettings) -> OkOut:
+async def logout(response: Response, settings: AppSettings) -> OkOut:
     clear_auth_cookie(response, settings)
     return OkOut()
 

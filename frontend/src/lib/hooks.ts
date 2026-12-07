@@ -6,6 +6,7 @@ import type { EventsParams } from "./types";
 export const queryKeys = {
   me: ["me"] as const,
   events: (params: EventsParams) => ["events", params] as const,
+  myEvents: ["my-events"] as const,
   seatMap: (eventId: string) => ["seat-map", eventId] as const,
   bookings: ["bookings"] as const,
   analytics: (eventId: string) => ["analytics", eventId] as const,
@@ -37,6 +38,14 @@ export function useEvents(params: EventsParams) {
   return useQuery({
     queryKey: queryKeys.events(params),
     queryFn: () => api.events(params),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useMyEvents() {
+  return useQuery({
+    queryKey: queryKeys.myEvents,
+    queryFn: api.myEvents,
     refetchInterval: 15_000,
   });
 }

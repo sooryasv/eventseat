@@ -6,6 +6,7 @@ import type {
   EventCreate,
   EventList,
   EventOut,
+  EventSummary,
   EventsParams,
   HoldResponse,
   MyBookings,
@@ -120,6 +121,7 @@ export const api = {
   logout: () => data<{ ok: boolean }>("/auth/logout", { method: "POST" }),
 
   events: (params: EventsParams) => data<EventList>(`/events${query(params)}`),
+  myEvents: () => data<EventSummary[]>("/events/mine"),
   createEvent: (payload: EventCreate) =>
     data<EventOut>("/events", { method: "POST", body: payload }),
   seatMap: (eventId: string) => data<SeatMap>(`/events/${eventId}/seats`),
